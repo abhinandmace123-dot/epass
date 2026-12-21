@@ -16,12 +16,54 @@ public class MainActivity extends Activity {
   static final String URL_ = "https://khgrjyhxmnvbsndpilzw.supabase.co";
   static final String KEY = "sb_publishable_H4JXke0zggQeQoHFNjN7CQ_k8GasrXg";
   static final int NAVY = Color.rgb(11,27,51), GOLD = Color.rgb(212,160,23);
-  String token, uid;
+  String token, uid, want = "student";
+  long seen = -1;
+  final Handler timer = new Handler();
+  final Runnable poll = new Runnable() { public void run() {
+    if (token == null) return;
+    call("GET","/rest/v1/notifications?select=id,message&order=id.desc&limit=1", null, s -> {
+      JSONArray a = new JSONArray(s);
+      long id = a.length()>0 ? a.getJSONObject(0).getLong("id") : 0;
+      if (seen >= 0 && id > seen) push(a.getJSONObject(0).getString("message"));
+      seen = id;
+    });
+    timer.postDelayed(this, 10000);
+  }};
+  void push(String m) {
+    NotificationManager n = getSystemService(NotificationManager.class);
+    Notification.Builder b;
+    if (Build.VERSION.SDK_INT >= 26) {
+      n.createNotificationChannel(new NotificationChannel("p","Gate pass",NotificationManager.IMPORTANCE_HIGH));
+      b = new Notification.Builder(this,"p");
+    } else b = new Notification.Builder(this);
+    n.notify((int)seen+1, b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("E-Pass").setContentText(m).setAutoCancel(true).build());
+  }
   LinearLayout box;
 
   interface Done { void ok(String s) throws Exception; }
 
-  @Override public void onCreate(Bundle b) { super.onCreate(b); loginScreen(); }
+  @Override public void onCreate(Bundle b) { super.onCreate(b);
+    if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
+    roleScreen(); }
+
+  GradientDrawable shape(int color, int radius) {
+    GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(radius); return g;
+  }
+  void roleScreen() {
+    token = null; timer.removeCallbacks(poll);
+    screen("Select your role to continue");
+    String[][] r = {{"student","Student","Request and track gate passes"},{"advisor","Staff Advisor","Review class requests"},
+      {"hod","Head of Department","Final approval"},{"security","Security","Verify passes at the gate"},{"admin","Admin","Approve and manage users"}};
+    for (int i=0;i<r.length;i++) {
+      String key = r[i][0];
+      TextView v = text(r[i][1]+"   →\n"+r[i][2], 17, NAVY);
+      v.setBackground(shape(Color.WHITE,36)); v.setElevation(6); v.setPadding(48,40,48,40);
+      ((LinearLayout.LayoutParams)v.getLayoutParams()).topMargin = 28;
+      v.setAlpha(0); v.setTranslationY(120);
+      v.animate().alpha(1).translationY(0).setStartDelay(100*i).setDuration(400);
+      v.setOnClickListener(x -> { want = key; v.animate().scaleX(.95f).scaleY(.95f).setDuration(100).withEndAction(this::loginScreen); });
+    }
+  }
 
   void screen(String title) {
     ScrollView s = new ScrollView(this);
@@ -30,9 +72,20 @@ public class MainActivity extends Activity {
     box.setOrientation(1);
     box.setPadding(48,48,48,48);
     s.addView(box);
+    s.setBackgroundColor(Color.rgb(244,246,250));
     setContentView(s);
-    text("MACE · E-Pass", 26, NAVY);
-    text(title, 18, GOLD);
+    LinearLayout h = new LinearLayout(this);
+    h.setOrientation(1); h.setGravity(Gravity.CENTER); h.setPadding(32,48,32,48);
+    h.setBackground(shape(NAVY,56));
+    int logo = getResources().getIdentifier("logo","drawable",getPackageName());
+    if (logo != 0) { ImageView im = new ImageView(this); im.setImageResource(logo); h.addView(im,220,220); }
+    String[] t = {"MACE E-Pass","Muslim Association College of Engineering",title};
+    for (int i=0;i<3;i++) {
+      TextView v = new TextView(this); v.setText(t[i]); v.setGravity(Gravity.CENTER);
+      v.setTextSize(i==0?28:15); v.setTextColor(i==2?GOLD:Color.WHITE); h.addView(v);
+    }
+    box.addView(h);
+    box.setAlpha(0); box.animate().alpha(1).setDuration(350);
   }
   TextView text(String t, int size, int color) {
     TextView v = new TextView(this);
@@ -41,7 +94,8 @@ public class MainActivity extends Activity {
   }
   EditText field(String hint, int type) {
     EditText e = new EditText(this);
-    e.setHint(hint); e.setInputType(type); box.addView(e); return e;
+    e.setHint(hint); e.setInputType(type); e.setBackground(shape(Color.WHITE,24)); e.setPadding(36,32,36,32);
+    LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1,-2); l.topMargin = 24; box.addView(e,l); return e;
   }
   EditText field(String hint) { return field(hint, 1); }
   Button button(String t, Runnable r) {
@@ -92,25 +146,26 @@ public class MainActivity extends Activity {
   }
 
   void loginScreen() {
-    token = null; screen("Sign In");
+    token = null; timer.removeCallbacks(poll); screen(want.toUpperCase()+" Sign In");
     EditText em = field("Email",33), pw = field("Password",129);
     button("Sign In", () -> call("POST","/auth/v1/token?grant_type=password", json("email",val(em),"password",val(pw)), s -> {
       JSONObject o = new JSONObject(s);
       token = o.getString("access_token"); uid = o.getJSONObject("user").getString("id");
       home();
     }));
-    button("Create student account", this::signupScreen);
+    button("Create account", this::signupScreen);
+    button("Change role", this::roleScreen);
     button("Forgot password", () -> call("POST","/auth/v1/recover", json("email",val(em)), s -> toast("Check your email")));
   }
 
   void signupScreen() {
-    screen("Student Sign Up");
+    screen(want.toUpperCase()+" Sign Up");
     EditText name = field("Full name"), reg = field("Register number"), dept = field("Department (e.g. CSE)"),
       cls = field("Class (e.g. S6A)"), ph = field("Phone",3), em = field("Email",33), pw = field("Password (6+ characters)",129);
     button("Sign Up", () -> {
       JSONObject body = json("email",val(em),"password",val(pw));
-      try { body.put("data", json("full_name",val(name),"reg_no",val(reg),"dept",val(dept).toUpperCase(),"class_name",val(cls).toUpperCase(),"phone",val(ph))); } catch (JSONException e) {}
-      call("POST","/auth/v1/signup", body, s -> { toast("Account created. Confirm your email, then sign in."); loginScreen(); });
+      try { body.put("data", json("full_name",val(name),"reg_no",val(reg),"dept",val(dept).toUpperCase(),"class_name",val(cls).toUpperCase(),"phone",val(ph),"requested_role",want)); } catch (JSONException e) {}
+      call("POST","/auth/v1/signup", body, s -> { toast(want.equals("student") ? "Account created. Sign in." : "Account created. Wait for admin approval."); loginScreen(); });
     });
     button("Back", this::loginScreen);
   }
@@ -122,12 +177,28 @@ public class MainActivity extends Activity {
       String role = p.getString("role");
       screen(p.getString("full_name")+" · "+role.toUpperCase());
       button("Refresh", this::home);
-      button("Logout", this::loginScreen);
+      button("Logout", this::roleScreen);
+      if (!role.equals(want)) { text(p.optString("requested_role").equals(want) ? "Waiting for admin approval" : "This account is not registered as "+want,16,NAVY); return; }
+      seen = -1; timer.removeCallbacks(poll); poll.run();
       if (role.equals("student")) student(p);
       else if (role.equals("advisor") || role.equals("hod")) staff(role);
       else if (role.equals("security")) security();
-      else text("Admin screen is not built yet",16,NAVY);
+      else admin();
       notices();
+    });
+  }
+
+  void admin() {
+    text("Staff waiting for approval",20,NAVY);
+    call("GET","/rest/v1/profiles?select=*&role=eq.student&requested_role=in.(advisor,hod,security)", null, s -> {
+      JSONArray a = new JSONArray(s);
+      if (a.length()==0) text("None",16,NAVY);
+      for (int i=0;i<a.length();i++) {
+        JSONObject u = a.getJSONObject(i);
+        String id = u.getString("id"), r = u.getString("requested_role");
+        button("Approve "+u.getString("full_name")+" as "+r+" ("+u.optString("dept")+" "+u.optString("class_name")+")",
+          () -> call("PATCH","/rest/v1/profiles?id=eq."+id, json("role",r), x -> home()));
+      }
     });
   }
 
