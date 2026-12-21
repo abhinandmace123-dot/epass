@@ -1,0 +1,32 @@
+name: APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: |
+          for f in *.7z; do [ -f "$f" ] && 7z e -aos -y "$f"; done
+          mkdir -p src/main/java src/main/res/drawable
+          cp MainActivity.java src/main/java/
+          cp AndroidManifest.xml src/main/
+          M=src/main/AndroidManifest.xml
+          sed -i 's#android:name=".MainActivity"#android:name=".MainActivity" android:launchMode="singleTask"#' $M
+          sed -i 's#</activity>#<intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="epass" android:host="login"/></intent-filter></activity>#' $M
+          sed -i 's#<application #<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n  <application #' $M
+          if [ -f logo.jpg ]; then
+            cp logo.jpg src/main/res/drawable/
+            sed -i 's#<application #<application android:icon="@drawable/logo" #' $M
+          fi
+          sed -i '/sourceSets/,/} }/d' build.gradle
+          curl -sSLo /tmp/g.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q /tmp/g.zip -d /tmp
+          /tmp/gradle-8.7/bin/gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: epass-apk
+          path: build/outputs/apk/debug/*.apk
