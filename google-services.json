@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "441574189516",
+    "project_id": "e-pass-129e5",
+    "storage_bucket": "e-pass-129e5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:441574189516:android:86b6af476fa8123c079569",
+        "android_client_info": {
+          "package_name": "in.mace.epass"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDeNlfigquuohL8IyVtWt02L0AtISsiyTQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
