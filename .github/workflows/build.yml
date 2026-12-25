@@ -10,7 +10,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: |
-          for f in *.7z; do [ -f "$f" ] && 7z e -aos -y "$f"; done
+          for f in *.7z; do [ -f "$f" ] && 7z e -aoa -y "$f"; done
           mkdir -p src/main/java src/main/res/drawable
           cp MainActivity.java src/main/java/
           cp AndroidManifest.xml src/main/
